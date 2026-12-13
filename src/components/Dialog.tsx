@@ -2,7 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -32,16 +32,13 @@ const DialogContext = createContext<DialogApi | null>(null);
 
 export function DialogProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<InternalState | null>(null);
-  const stateRef = useRef<InternalState | null>(null);
-  stateRef.current = state;
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const initialFocus = useRef<HTMLButtonElement>(null);
 
-  const close = useCallback((ok: boolean) => {
-    const current = stateRef.current;
-    if (current) {
-      current.resolve(ok);
-      setState(null);
-    }
-  }, []);
+  function close(ok: boolean) {
+    state?.resolve(ok);
+    setState(null);
+  }
 
   const confirm = useCallback((options: DialogOptions) => {
     return new Promise<boolean>((resolve) => {
@@ -59,24 +56,23 @@ export function DialogProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  useEffect(() => {
-    if (!state) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') close(false);
-      else if (e.key === 'Enter') close(true);
-    }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [state, close]);
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    dialog.showModal();
+    initialFocus.current?.focus();
+    return () => dialog.close();
+  }, [state]);
 
   return (
     <DialogContext.Provider value={{ confirm, alert }}>
       {children}
       {state && (
-        <div
+        <dialog
+          ref={dialogRef}
           className="dialog-overlay"
-          role="dialog"
-          aria-modal="true"
+          aria-label={state.options.title}
+          onCancel={() => close(false)}
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) close(false);
           }}
@@ -98,6 +94,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
                   type="button"
                   className="dialog-btn dialog-btn-secondary"
                   onClick={() => close(false)}
+                  ref={state.options.danger ? initialFocus : null}
                 >
                   {state.options.cancelText ?? '取消'}
                 </button>
@@ -108,13 +105,13 @@ export function DialogProvider({ children }: { children: ReactNode }) {
                   state.options.danger ? 'dialog-btn-danger' : 'dialog-btn-primary'
                 }`}
                 onClick={() => close(true)}
-                autoFocus
+                ref={state.options.danger ? null : initialFocus}
               >
                 {state.options.confirmText ?? (state.kind === 'alert' ? '知道了' : '确定')}
               </button>
             </div>
           </div>
-        </div>
+        </dialog>
       )}
     </DialogContext.Provider>
   );

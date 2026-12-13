@@ -28,14 +28,21 @@ export const SETTINGS_RANGE = {
   lineHeight: { min: 1.3, max: 2.2, step: 0.05, unit: '', label: '行高' },
 } as const;
 
-export function parseSettings(raw: string): ResumeSettings {
-  const saved: Partial<ResumeSettings> | null = JSON.parse(raw);
+export function parseSettings(raw: string | null): ResumeSettings {
+  if (!raw) return DEFAULT_SETTINGS;
+  let saved: unknown;
+  try {
+    saved = JSON.parse(raw);
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+  if (!saved || typeof saved !== 'object') return DEFAULT_SETTINGS;
   const settings = { ...DEFAULT_SETTINGS };
   for (const key of Object.keys(settings) as (keyof ResumeSettings)[]) {
-    const value = saved?.[key];
+    const value = (saved as Record<string, unknown>)[key];
     const { min, max } = SETTINGS_RANGE[key];
-    if (typeof value === 'number' && Number.isFinite(value)) {
-      settings[key] = Math.min(max, Math.max(min, value));
+    if (typeof value === 'number' && value >= min && value <= max) {
+      settings[key] = value;
     }
   }
   return settings;

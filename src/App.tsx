@@ -4,58 +4,41 @@ import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useDialog } from './components/Dialog';
 import { Editor } from './components/Editor';
+import { SettingsPanel } from './components/SettingsPanel';
 import { Preview } from './components/Preview';
+import { ResumeImport } from './components/ResumeImport';
+import { StorageNotice } from './components/StorageNotice';
 import { Toolbar } from './components/Toolbar';
 import { FormEditor } from './components/form/FormEditor';
-import { useDebouncedLocalStorage } from './hooks/useDebouncedLocalStorage';
+import { useAvatarUpload } from './hooks/useAvatarUpload';
+import { useResumeDraft } from './hooks/useResumeDraft';
 import { defaultTemplate } from './templates/default';
 import { buildDefaultSchema } from './templates/defaultSchema';
-import type { ResumeSchema } from './types/schema';
+import { removeMarkdownAvatar, setMarkdownAvatar } from './utils/avatar';
 import { parseResumeSchema } from './utils/resume';
-import {
-  DEFAULT_SETTINGS,
-  applySettingsToCss,
-  parseSettings,
-  type ResumeSettings,
-} from './types/settings';
+import type { Resume } from './types/schema';
+import { applySettingsToCss, parseSettings } from './types/settings';
 
 const ACCENT_KEY = 'resumemd:accent';
 const MODE_KEY = 'resumemd:mode';
 const ANNOUNCEMENT_KEY = 'resumemd:announcement:v1';
-const DEFAULT_ACCENT = '#2563eb';
+const SETTINGS_KEY = 'resumemd:settings';
 
 type Mode = 'markdown' | 'form';
 
-function readAccent(): string {
+function readPreference(key: string) {
   try {
-    return localStorage.getItem(ACCENT_KEY) || DEFAULT_ACCENT;
+    return localStorage.getItem(key);
   } catch {
-    return DEFAULT_ACCENT;
+    return null;
   }
 }
 
-function readMode(): Mode {
+function savePreference(key: string, value: string) {
   try {
-    const v = localStorage.getItem(MODE_KEY);
-    return v === 'form' ? 'form' : 'markdown';
+    localStorage.setItem(key, value);
   } catch {
-    return 'markdown';
-  }
-}
-
-function hasSeenAnnouncement(): boolean {
-  try {
-    return localStorage.getItem(ANNOUNCEMENT_KEY) === '1';
-  } catch {
-    return true;
-  }
-}
-
-function markAnnouncementSeen() {
-  try {
-    localStorage.setItem(ANNOUNCEMENT_KEY, '1');
-  } catch {
-    // 忽略
+    // 存储不可用时，偏好设置只在当前页面生效。
   }
 }
 
@@ -69,14 +52,14 @@ const announcementMarkdown = `ResumeMD 是一个纯前端简历编辑工具。�
 ### PDF 导出
 
 - PDF 导出基于浏览器打印功能，不同浏览器、纸张边距、缩放比例可能带来细微排版差异。
-- 导出前建议先检查右侧预览效果。
+- 导出前请检查预览效果。外部图片需要在预览中逐张点击加载，这会向对应网站发送请求。
 
 ### 公开页面
 
 - GitHub Pages 页面和 GitHub 仓库只公开工具本身，不包含浏览器中填写的简历内容。
 - 项目源码：[github.com/Zwenrenmuyuan/resume-md](https://github.com/Zwenrenmuyuan/resume-md)
 
-之后也可以通过顶部工具栏的「公告」按钮重新查看本提示。
+可通过工具栏的「公告」重新查看本提示，小屏下请先打开「更多」。
 `;
 
 const announcementMarkdownComponents: Components = {
@@ -97,30 +80,49 @@ const announcementMessage = (
 
 export default function App() {
   const { alert } = useDialog();
-  const [mdContent, setMdContent, mdSaveFailed] = useDebouncedLocalStorage<string>(
-    'resumemd:content',
-    defaultTemplate
-  );
-  const [schema, setSchema, schemaSaveFailed] = useDebouncedLocalStorage<ResumeSchema>(
-    'resumemd:schema',
-    buildDefaultSchema(),
-    {
-      serialize: JSON.stringify,
-      deserialize: parseResumeSchema,
-    }
-  );
-  const [settings, setSettings, settingsSaveFailed] = useDebouncedLocalStorage<ResumeSettings>(
-    'resumemd:settings',
-    DEFAULT_SETTINGS,
-    {
-      delay: 200,
-      serialize: JSON.stringify,
-      deserialize: parseSettings,
-    }
-  );
+  const markdown = useResumeDraft('resumemd:content', () => defaultTemplate, String);
+  const form = useResumeDraft('resumemd:schema', buildDefaultSchema, parseResumeSchema);
+  const [settings, setSettings] = useState(() => parseSettings(readPreference(SETTINGS_KEY)));
+  const mdAvatar = useAvatarUpload((src) => {
+    markdown.update((text) =>
+      src ? setMarkdownAvatar(text, src) : removeMarkdownAvatar(text)
+    );
+  });
+  const formAvatar = useAvatarUpload((src) => {
+    form.update((schema) => ({
+      ...schema,
+      profile: { ...schema.profile, avatarSrc: src },
+    }));
+  });
 
-  const [mode, setMode] = useState<Mode>(readMode);
-  const [accent, setAccent] = useState<string>(readAccent);
+  const [mode, setMode] = useState<Mode>(() =>
+    readPreference(MODE_KEY) === 'form' ? 'form' : 'markdown'
+  );
+  const [previewOnly, setPreviewOnly] = useState(false);
+  const [accent, setAccent] = useState(() => readPreference(ACCENT_KEY) || '#2563eb');
+  const formBlocked = mode === 'form' && form.invalid;
+  const resume = mode === 'form' ? form.value : markdown.value;
+
+  function replaceResume(next: Resume) {
+    if (typeof next === 'string') {
+      mdAvatar.cancel();
+      markdown.update(next);
+    } else {
+      formAvatar.cancel();
+      if (!form.invalid) {
+        form.update(next);
+        return;
+      }
+      try {
+        form.restore(next);
+      } catch {
+        void alert({
+          title: '导入失败',
+          message: '无法保存导入的简历，原始数据已保留。请检查浏览器存储空间和权限后重试。',
+        });
+      }
+    }
+  }
 
   const showAnnouncement = useCallback(() => {
     void alert({
@@ -132,72 +134,78 @@ export default function App() {
   }, [alert]);
 
   useEffect(() => {
-    if (hasSeenAnnouncement()) return;
-    markAnnouncementSeen();
+    if (readPreference(ANNOUNCEMENT_KEY) === '1') return;
+    savePreference(ANNOUNCEMENT_KEY, '1');
     showAnnouncement();
   }, [showAnnouncement]);
 
   useEffect(() => {
     document.documentElement.style.setProperty('--accent', accent);
-    try {
-      localStorage.setItem(ACCENT_KEY, accent);
-    } catch {
-      // 忽略
-    }
   }, [accent]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(MODE_KEY, mode);
-    } catch {
-      // 忽略
-    }
-  }, [mode]);
+  useEffect(() => applySettingsToCss(settings), [settings]);
 
-  useEffect(() => {
-    applySettingsToCss(settings);
-  }, [settings]);
+  const formNotice = (
+    <StorageNotice draft={form} onRecover={formAvatar.cancel}>
+      <ResumeImport mode="recovery" onImport={replaceResume} />
+    </StorageNotice>
+  );
 
   return (
     <div className="app">
       <Toolbar
-        mode={mode}
-        onModeChange={setMode}
+        resume={resume}
+        blocked={formBlocked}
+        onReplace={replaceResume}
+        onMdAvatar={mdAvatar.upload}
+        previewOnly={previewOnly}
+        onTogglePreview={() => setPreviewOnly((value) => !value)}
+        onModeChange={(next) => {
+          setMode(next);
+          savePreference(MODE_KEY, next);
+        }}
         accent={accent}
-        onAccentChange={setAccent}
-        settings={settings}
-        onSettingsChange={setSettings}
-        mdContent={mdContent}
-        onMdImport={setMdContent}
-        onMdReset={() => setMdContent(defaultTemplate)}
-        schema={schema}
-        onSchemaChange={setSchema}
-        onSchemaImport={setSchema}
-        onSchemaReset={() => setSchema(buildDefaultSchema())}
+        onAccentChange={(color) => {
+          setAccent(color);
+          savePreference(ACCENT_KEY, color);
+        }}
         onAnnouncementOpen={showAnnouncement}
-      />
+      >
+        <SettingsPanel
+          settings={settings}
+          onChange={(next) => {
+            setSettings(next);
+            savePreference(SETTINGS_KEY, JSON.stringify(next));
+          }}
+          profile={mode === 'form' && !formBlocked ? form.value.profile : null}
+          onProfileChange={(profile) => form.update((current) => ({ ...current, profile }))}
+        />
+      </Toolbar>
       <div className="workspace-notice">
         <span>Markdown 与表单分别保存，内容不会互相同步。</span>
-        {(mdSaveFailed || schemaSaveFailed || settingsSaveFailed) && (
-          <span className="save-error" role="alert">
-            自动保存失败，请下载简历文件备份后再关闭页面。
-          </span>
-        )}
+        <StorageNotice draft={markdown} onRecover={mdAvatar.cancel} />
+        {!form.invalid && formNotice}
       </div>
-      <main className="workspace">
-        <PanelGroup direction="horizontal">
-          <Panel defaultSize={50} minSize={20} className="panel-editor">
-            {mode === 'markdown' ? (
-              <Editor value={mdContent} onChange={setMdContent} />
-            ) : (
-              <FormEditor schema={schema} onChange={setSchema} />
-            )}
-          </Panel>
-          <PanelResizeHandle className="resize-handle" />
-          <Panel defaultSize={50} minSize={20} className="panel-preview">
-            <Preview mode={mode} mdContent={mdContent} schema={schema} />
-          </Panel>
-        </PanelGroup>
+      <main className={`workspace${previewOnly ? ' show-preview' : ''}`}>
+        {formBlocked ? formNotice : (
+          <PanelGroup direction="horizontal">
+            <Panel defaultSize={50} minSize={20} className="panel-editor">
+              {mode === 'markdown' ? (
+                <Editor value={markdown.value} onChange={markdown.update} />
+              ) : (
+                <FormEditor
+                  schema={form.value}
+                  onChange={form.update}
+                  onAvatar={formAvatar.upload}
+                />
+              )}
+            </Panel>
+            <PanelResizeHandle className="resize-handle" />
+            <Panel defaultSize={50} minSize={20} className="panel-preview">
+              <Preview resume={resume} />
+            </Panel>
+          </PanelGroup>
+        )}
       </main>
     </div>
   );

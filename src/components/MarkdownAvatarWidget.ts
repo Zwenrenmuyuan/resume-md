@@ -5,7 +5,7 @@ import {
   WidgetType,
   type DecorationSet,
 } from '@codemirror/view';
-import { getMarkdownAvatarRange } from '../utils/avatar';
+import { getMarkdownAvatarRange, isEmbeddedImage } from '../utils/avatar';
 
 const setAvatarExpanded = StateEffect.define<boolean>();
 
@@ -73,10 +73,14 @@ class AvatarWidget extends WidgetType {
     const container = document.createElement('div');
     container.className = 'cm-avatar-widget';
 
-    const thumb = document.createElement('img');
-    thumb.className = 'cm-avatar-widget-thumb';
-    thumb.src = this.avatarSrc;
-    thumb.alt = '';
+    const embedded = isEmbeddedImage(this.avatarSrc);
+    if (embedded) {
+      const thumb = document.createElement('img');
+      thumb.className = 'cm-avatar-widget-thumb';
+      thumb.src = this.avatarSrc;
+      thumb.alt = '';
+      container.append(thumb);
+    }
 
     const body = document.createElement('div');
     body.className = 'cm-avatar-widget-body';
@@ -85,7 +89,7 @@ class AvatarWidget extends WidgetType {
     title.textContent = '头像';
 
     const detail = document.createElement('span');
-    detail.textContent = '已上传，Markdown 内容已收起';
+    detail.textContent = embedded ? '已上传，Markdown 内容已收起' : '外部头像，可在预览中加载';
 
     body.append(title, detail);
 
@@ -98,7 +102,7 @@ class AvatarWidget extends WidgetType {
       view.focus();
     };
 
-    container.append(thumb, body, button);
+    container.append(body, button);
     return container;
   }
 

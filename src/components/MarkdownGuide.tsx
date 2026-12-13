@@ -101,7 +101,7 @@ export function MarkdownGuide() {
       <section className="markdown-guide-section">
         <h3>头像规则</h3>
         <ul>
-          <li>头像通过顶部“上传头像”按钮处理,支持 JPEG、PNG、WebP。</li>
+          <li>通过工具栏的「上传头像」选择 JPEG、PNG 或 WebP 图片。小屏下请先打开「更多」。</li>
           <li>上传后会压缩为 JPEG data URL,并自动写入 Markdown 第一行。</li>
           <li>Markdown 模式只识别第一行的 <code>![头像](...)</code> 作为头像。</li>
           <li>头像行在编辑器中会被折叠成头像卡片,可以点“展开源码”查看原始内容。</li>
@@ -137,7 +137,7 @@ export function MarkdownGuide() {
         <h3>PDF 打印检查</h3>
         <ul>
           <li>导出 PDF 调用的是浏览器打印,不是服务端生成 PDF。</li>
-          <li>打印前先看右侧预览,确认头像没有遮挡姓名或简介。</li>
+          <li>打印前检查预览，确认头像没有遮挡姓名或简介。需要的外部图片请逐张点击加载。</li>
           <li>检查长链接、表格、代码块是否过宽。</li>
           <li>如果分页不理想,优先缩短列表项或减少表格,不要依赖手动空行硬凑。</li>
         </ul>

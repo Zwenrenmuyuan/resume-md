@@ -4,6 +4,10 @@ const MAX_AVATAR_HEIGHT = 400;
 const AVATAR_JPEG_QUALITY = 0.85;
 const MARKDOWN_AVATAR_RE = /^!\[头像\]\(([^)\r\n]+)\)[ \t]*(?:\r?\n|$)/;
 
+export function isEmbeddedImage(src: string): boolean {
+  return /^data:image\/(?:jpeg|png|webp|gif|avif);base64,/i.test(src);
+}
+
 export async function processAvatarFile(file: File): Promise<string> {
   if (!AVATAR_TYPES.has(file.type)) {
     throw new Error('请选择 JPG、PNG 或 WebP 图片。');

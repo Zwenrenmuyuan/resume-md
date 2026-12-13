@@ -24,8 +24,6 @@
 .resume {
   --resume-avatar-width: 24mm;
   --resume-avatar-height: 32mm;
-  --resume-avatar-right: 0mm;
-  --resume-avatar-top: 0mm;
   --resume-avatar-header-space: 30mm;
 
   position: relative;
@@ -33,16 +31,23 @@
   color: var(--ink);
   font-size: var(--resume-body-size);
   line-height: var(--resume-line-height);
+  overflow-wrap: anywhere;
+}
+
+.resume img {
+  max-width: 100%;
+}
+
+.resume.has-avatar {
+  display: flow-root;
 }
 
 .resume-avatar {
-  position: absolute;
-  top: var(--resume-avatar-top);
-  right: var(--resume-avatar-right);
+  float: right;
   width: var(--resume-avatar-width);
   height: var(--resume-avatar-height);
   display: block;
-  margin: 0;
+  margin: 0 0 12px;
   object-fit: cover;
   border: 1px solid var(--line);
   border-radius: 2px;
@@ -67,13 +72,6 @@
   color: var(--ink-strong);
 }
 
-.resume.has-avatar h1,
-.resume.has-avatar h1 + p {
-  box-sizing: border-box;
-  padding-right: var(--resume-avatar-header-space);
-  padding-left: var(--resume-avatar-header-space);
-}
-
 /* 联系方式（h1 后的第一个 p）：与姓名同属个人信息组，按 13/30 比例联动 */
 .resume h1 + p {
   text-align: center;
@@ -84,6 +82,20 @@
 
 .resume h1 + p a {
   color: var(--ink-muted);
+}
+
+/* 头像旁只排姓名和首段联系方式。头部较短时，正文从头像下方开始。 */
+.resume.has-avatar > .resume-avatar + h1,
+.resume.has-avatar > .resume-avatar + h1 + p,
+.resume.has-avatar > .resume-avatar + p {
+  margin-inline: var(--resume-avatar-header-space);
+}
+
+.resume-avatar + :not(h1, p),
+.resume-avatar + h1 + :not(p),
+.resume-avatar + h1 + p + *,
+.resume-avatar + p + * {
+  clear: right;
 }
 
 .resume-header-separator {
@@ -234,6 +246,7 @@
 
 .resume table {
   border-collapse: collapse;
+  table-layout: fixed;
   width: 100%;
   margin: 10px 0;
   font-size: calc(var(--resume-body-size) * 13 / 14);
@@ -250,4 +263,22 @@
   background: var(--accent-bg);
   font-weight: 600;
   color: var(--accent);
+}
+
+.external-image {
+  max-width: 100%;
+  padding: 6px;
+  border: 1px dashed var(--accent);
+  border-radius: 4px;
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.external-image small {
+  display: block;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
 }

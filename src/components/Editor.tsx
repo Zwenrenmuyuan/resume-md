@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import CodeMirror from '@uiw/react-codemirror';
+import { useLayoutEffect, useRef, useState } from 'react';
+import CodeMirror, { ExternalChange, type ReactCodeMirrorRef } from '@uiw/react-codemirror';
 import { markdown } from '@codemirror/lang-markdown';
 import { EditorView } from '@codemirror/view';
+import { splitMarkdownAvatar } from '../utils/avatar';
 import { MarkdownGuide } from './MarkdownGuide';
 import { markdownAvatarWidget } from './MarkdownAvatarWidget';
 
@@ -36,8 +37,36 @@ const theme = EditorView.theme({
   },
 });
 
+const extensions = [markdown(), markdownAvatarWidget(), EditorView.lineWrapping, theme];
+const basicSetup = {
+  lineNumbers: true,
+  highlightActiveLine: true,
+  foldGutter: true,
+  autocompletion: false,
+};
+
 export function Editor({ value, onChange }: EditorProps) {
   const [activePanel, setActivePanel] = useState<'editor' | 'guide'>('editor');
+  const editor = useRef<ReactCodeMirrorRef>(null);
+
+  // 连续输入时编辑器会延迟同步外部 value。立即替换头像前缀，保留正文和光标。
+  useLayoutEffect(() => {
+    const view = editor.current?.view;
+    if (!view) return;
+    const text = view.state.doc.toString();
+    if (text === value) return;
+    const before = splitMarkdownAvatar(text);
+    const after = splitMarkdownAvatar(value);
+    if (before.body !== after.body || before.avatarSrc === after.avatarSrc) return;
+    view.dispatch({
+      changes: {
+        from: 0,
+        to: text.length - before.body.length,
+        insert: value.slice(0, value.length - after.body.length),
+      },
+      annotations: ExternalChange.of(true),
+    });
+  }, [value]);
 
   return (
     <div className="editor-pane">
@@ -69,17 +98,13 @@ export function Editor({ value, onChange }: EditorProps) {
       </div>
       {activePanel === 'editor' ? (
         <CodeMirror
+          ref={editor}
           className="markdown-codemirror"
           value={value}
           onChange={onChange}
           placeholder={MARKDOWN_PLACEHOLDER}
-          extensions={[markdown(), markdownAvatarWidget(), EditorView.lineWrapping, theme]}
-          basicSetup={{
-            lineNumbers: true,
-            highlightActiveLine: true,
-            foldGutter: true,
-            autocompletion: false,
-          }}
+          extensions={extensions}
+          basicSetup={basicSetup}
           height="100%"
           style={{ height: '100%' }}
         />

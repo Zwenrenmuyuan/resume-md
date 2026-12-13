@@ -15,6 +15,15 @@ const fieldTheme = EditorView.theme({
   '.cm-line': { padding: '0 4px' },
 });
 
+const extensions = [markdown(), EditorView.lineWrapping, fieldTheme];
+const basicSetup = {
+  lineNumbers: false,
+  highlightActiveLine: false,
+  foldGutter: false,
+  autocompletion: false,
+  highlightActiveLineGutter: false,
+};
+
 export function MarkdownField({ value, onChange, placeholder, minHeight = 70 }: MarkdownFieldProps) {
   return (
     <div className="md-field">
@@ -22,14 +31,8 @@ export function MarkdownField({ value, onChange, placeholder, minHeight = 70 }: 
         value={value}
         onChange={onChange}
         placeholder={placeholder}
-        extensions={[markdown(), EditorView.lineWrapping, fieldTheme]}
-        basicSetup={{
-          lineNumbers: false,
-          highlightActiveLine: false,
-          foldGutter: false,
-          autocompletion: false,
-          highlightActiveLineGutter: false,
-        }}
+        extensions={extensions}
+        basicSetup={basicSetup}
         minHeight={`${minHeight}px`}
         maxHeight="240px"
       />

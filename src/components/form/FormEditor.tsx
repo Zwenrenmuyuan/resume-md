@@ -1,96 +1,62 @@
-import type {
-  FreeformSection,
-  Profile,
-  ResumeSchema,
-  Section,
-  TimelineSection,
-} from '../../types/schema';
+import type { ResumeSchema, Section } from '../../types/schema';
 import { newId } from '../../utils/id';
-import { FreeformSectionCard } from './FreeformSectionCard';
 import { ProfileForm } from './ProfileForm';
-import { SectionAdder } from './SectionAdder';
-import { TimelineSectionCard } from './TimelineSectionCard';
+import { SectionCard } from './SectionCard';
+import { moveEntry } from './moveEntry';
 
 interface FormEditorProps {
   schema: ResumeSchema;
-  onChange: (next: ResumeSchema) => void;
+  onAvatar: (file: File | null) => void;
+  onChange: (update: (current: ResumeSchema) => ResumeSchema) => void;
 }
 
-export function FormEditor({ schema, onChange }: FormEditorProps) {
-  function setProfile(profile: Profile) {
-    onChange({ ...schema, profile });
+export function FormEditor({ schema, onChange, onAvatar }: FormEditorProps) {
+  // 确认删除期间头像可能已更新，只变更最新草稿中的区块。
+  function updateSections(update: (sections: Section[]) => Section[]) {
+    onChange((current) => ({ ...current, sections: update(current.sections) }));
   }
 
-  function setSections(sections: Section[]) {
-    onChange({ ...schema, sections });
-  }
-
-  function updateSection(id: string, next: Section) {
-    setSections(schema.sections.map((s) => (s.id === id ? next : s)));
-  }
-
-  function moveSection(id: string, dir: -1 | 1) {
-    const i = schema.sections.findIndex((s) => s.id === id);
-    const j = i + dir;
-    if (i < 0 || j < 0 || j >= schema.sections.length) return;
-    const next = [...schema.sections];
-    [next[i], next[j]] = [next[j], next[i]];
-    setSections(next);
-  }
-
-  function removeSection(id: string) {
-    setSections(schema.sections.filter((s) => s.id !== id));
-  }
-
-  function addSection(type: 'timeline' | 'freeform') {
-    if (type === 'timeline') {
-      const next: TimelineSection = {
-        id: newId('s_'),
-        type: 'timeline',
-        title: '',
-        items: [],
-      };
-      setSections([...schema.sections, next]);
-    } else {
-      const next: FreeformSection = {
-        id: newId('s_'),
-        type: 'freeform',
-        title: '',
-        body: '',
-      };
-      setSections([...schema.sections, next]);
-    }
+  function addSection(type: Section['type']) {
+    const id = newId('s_');
+    const section: Section = type === 'timeline'
+      ? { id, type, title: '', items: [] }
+      : { id, type, title: '', body: '' };
+    updateSections((sections) => [...sections, section]);
   }
 
   return (
     <div className="form-editor">
-      <ProfileForm profile={schema.profile} onChange={setProfile} />
-      {schema.sections.map((section, i) =>
-        section.type === 'timeline' ? (
-          <TimelineSectionCard
-            key={section.id}
-            section={section}
-            index={i}
-            total={schema.sections.length}
-            onChange={(next) => updateSection(section.id, next)}
-            onMoveUp={() => moveSection(section.id, -1)}
-            onMoveDown={() => moveSection(section.id, 1)}
-            onRemove={() => removeSection(section.id)}
-          />
-        ) : (
-          <FreeformSectionCard
-            key={section.id}
-            section={section}
-            index={i}
-            total={schema.sections.length}
-            onChange={(next) => updateSection(section.id, next)}
-            onMoveUp={() => moveSection(section.id, -1)}
-            onMoveDown={() => moveSection(section.id, 1)}
-            onRemove={() => removeSection(section.id)}
-          />
-        )
-      )}
-      <SectionAdder onAdd={addSection} />
+      <ProfileForm
+        profile={schema.profile}
+        onChange={(profile) => onChange((current) => ({ ...current, profile }))}
+        onAvatar={onAvatar}
+      />
+      {schema.sections.map((section, i) => (
+        <SectionCard
+          key={section.id}
+          section={section}
+          index={i}
+          total={schema.sections.length}
+          onChange={(next) =>
+            updateSections((sections) => sections.map((s) => s.id === section.id ? next : s))
+          }
+          onMove={(dir) => updateSections((sections) => moveEntry(sections, i, dir))}
+          onRemove={() => updateSections((sections) => sections.filter((s) => s.id !== section.id))}
+        />
+      ))}
+      <div className="section-adder">
+        <span className="section-adder-label">+ 新增区块</span>
+        <div className="section-adder-buttons">
+          <button className="btn-add-section" onClick={() => addSection('timeline')}>
+            时间条目
+            <small>(教育/工作/项目)</small>
+          </button>
+          <button className="btn-add-section" onClick={() => addSection('freeform')}>
+            自由内容
+            <small>(技能/评价等)</small>
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

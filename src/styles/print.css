@@ -25,6 +25,7 @@
   /* 隐藏所有非简历元素 */
   .toolbar,
   .workspace-notice,
+  .external-image,
   .dialog-overlay,
   .editor-pane,
   .panel-editor,
@@ -86,6 +87,10 @@
     print-color-adjust: exact;
   }
 
+  .resume:has(> .external-image.resume-avatar) {
+    --resume-avatar-header-space: 0px;
+  }
+
   /* 确保彩色徽章和小色块在打印时保留 */
   .resume blockquote,
   .resume h2,
@@ -118,5 +123,10 @@
 
   .resume a {
     border-bottom: none;
+  }
+
+  .resume pre {
+    white-space: pre-wrap;
+    overflow: visible;
   }
 }

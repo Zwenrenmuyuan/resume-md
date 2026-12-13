@@ -46,3 +46,5 @@ export interface ResumeSchema {
   profile: Profile;
   sections: Section[];
 }
+
+export type Resume = string | ResumeSchema;

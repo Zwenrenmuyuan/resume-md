@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react';
 import type { HeaderItem, Profile } from '../types/schema';
 import {
   DEFAULT_SETTINGS,
@@ -14,72 +13,28 @@ import {
 } from '../utils/headerLayout';
 
 interface SettingsPanelProps {
-  open: boolean;
-  anchorRef: React.RefObject<HTMLElement | null>;
   settings: ResumeSettings;
   onChange: (next: ResumeSettings) => void;
-  profile: Profile;
+  profile: Profile | null;
   onProfileChange: (next: Profile) => void;
-  showHeaderLayout: boolean;
-  onClose: () => void;
 }
 
-const KEYS: (keyof ResumeSettings)[] = [
-  'profileFontSize',
-  'headingFontSize',
-  'bodyFontSize',
-  'sectionGap',
-  'paragraphGap',
-  'listItemGap',
-  'lineHeight',
-];
+const KEYS = Object.keys(SETTINGS_RANGE) as (keyof ResumeSettings)[];
+const MOVES = [
+  ['left', '前移', '←'],
+  ['right', '后移', '→'],
+  ['up', '移到上一行', '↑'],
+  ['down', '移到下一行', '↓'],
+] as const;
 
 export function SettingsPanel({
-  open,
-  anchorRef,
   settings,
   onChange,
   profile,
   onProfileChange,
-  showHeaderLayout,
-  onClose,
 }: SettingsPanelProps) {
-  const panelRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-
-    function handleClickOutside(e: MouseEvent) {
-      const target = e.target as Node;
-      if (panelRef.current?.contains(target)) return;
-      if (anchorRef.current?.contains(target)) return;
-      onClose();
-    }
-
-    function handleKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose();
-    }
-
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleKey);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleKey);
-    };
-  }, [open, anchorRef, onClose]);
-
-  if (!open) return null;
-
-  function update<K extends keyof ResumeSettings>(key: K, value: ResumeSettings[K]) {
-    onChange({ ...settings, [key]: value });
-  }
-
-  function resetTypography() {
-    onChange({ ...DEFAULT_SETTINGS });
-  }
-
   return (
-    <div ref={panelRef} className="settings-panel" role="dialog" aria-label="设置">
+    <div className="settings-panel" role="dialog" aria-label="设置">
       <div className="settings-panel-header">
         <span className="settings-panel-title">设置</span>
       </div>
@@ -87,7 +42,7 @@ export function SettingsPanel({
         <section className="settings-group">
           <div className="settings-group-head">
             <span className="settings-group-title">排版</span>
-            <button type="button" className="settings-reset" onClick={resetTypography}>
+            <button type="button" className="settings-reset" onClick={() => onChange(DEFAULT_SETTINGS)}>
               重置默认
             </button>
           </div>
@@ -112,16 +67,14 @@ export function SettingsPanel({
                   max={range.max}
                   step={range.step}
                   value={value}
-                  onChange={(e) =>
-                    update(key, Number(e.target.value) as ResumeSettings[typeof key])
-                  }
+                  onChange={(e) => onChange({ ...settings, [key]: e.target.valueAsNumber })}
                 />
               </div>
             );
           })}
         </section>
 
-        {showHeaderLayout && (
+        {profile && (
           <HeaderLayoutEditor profile={profile} onChange={onProfileChange} />
         )}
       </div>
@@ -205,56 +158,20 @@ function HeaderLayoutItem({
         {label}
       </span>
       <div className="header-layout-actions">
-        <MoveButton itemId={itemId} label={label} rows={rows} direction="left" onMove={onMove}>
-          ←
-        </MoveButton>
-        <MoveButton itemId={itemId} label={label} rows={rows} direction="right" onMove={onMove}>
-          →
-        </MoveButton>
-        <MoveButton itemId={itemId} label={label} rows={rows} direction="up" onMove={onMove}>
-          ↑
-        </MoveButton>
-        <MoveButton itemId={itemId} label={label} rows={rows} direction="down" onMove={onMove}>
-          ↓
-        </MoveButton>
+        {MOVES.map(([direction, action, arrow]) => (
+          <button
+            key={direction}
+            className="btn-icon"
+            disabled={!canMoveHeaderItem(rows, itemId, direction)}
+            onClick={() => onMove(itemId, direction)}
+            title={`${action} ${label}`}
+            aria-label={`${action} ${label}`}
+          >
+            {arrow}
+          </button>
+        ))}
       </div>
     </div>
-  );
-}
-
-function MoveButton({
-  itemId,
-  label,
-  rows,
-  direction,
-  onMove,
-  children,
-}: {
-  itemId: string;
-  label: string;
-  rows: string[][];
-  direction: HeaderMoveDirection;
-  onMove: (id: string, direction: HeaderMoveDirection) => void;
-  children: string;
-}) {
-  const directionLabel = {
-    left: '前移',
-    right: '后移',
-    up: '移到上一行',
-    down: '移到下一行',
-  }[direction];
-
-  return (
-    <button
-      type="button"
-      className="btn-icon"
-      disabled={!canMoveHeaderItem(rows, itemId, direction)}
-      onClick={() => onMove(itemId, direction)}
-      title={`${directionLabel} ${label}`}
-      aria-label={`${directionLabel} ${label}`}
-    >
-      {children}
-    </button>
   );
 }
 

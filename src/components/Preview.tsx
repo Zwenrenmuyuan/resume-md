@@ -1,10 +1,8 @@
-import React, { useLayoutEffect, useRef } from 'react';
-import ReactMarkdown, { type Components } from 'react-markdown';
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import type { HeaderItem, Profile, ResumeSchema } from '../types/schema';
-import { splitMarkdownAvatar } from '../utils/avatar';
-
-type Mode = 'markdown' | 'form';
+import type { Profile, Resume, ResumeSchema } from '../types/schema';
+import { isEmbeddedImage, splitMarkdownAvatar } from '../utils/avatar';
 
 interface MarkdownNode {
   type?: string;
@@ -16,55 +14,71 @@ interface MarkdownNode {
   };
 }
 
-interface PreviewProps {
-  mode: Mode;
-  mdContent: string;
-  schema: ResumeSchema;
-}
-
 const externalLinkComponent: Components['a'] = ({ href, title, children }) => (
   <a href={href} title={title} target="_blank" rel="noreferrer">
     {children}
   </a>
 );
 
-const markdownRemarkPlugins = [remarkGfm, remarkColumnLists];
+function ResumeImage({ src, alt, title, className }: React.ImgHTMLAttributes<HTMLImageElement>) {
+  const [approved, setApproved] = useState('');
+  if (!src) return alt || null;
+  if (isEmbeddedImage(src) || src === approved) {
+    return <img className={className} src={src} alt={alt} title={title} referrerPolicy="no-referrer" />;
+  }
+
+  let url: URL;
+  try {
+    url = new URL(src, document.baseURI);
+  } catch {
+    return alt || null;
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return alt || null;
+  return (
+    <button
+      className={`external-image ${className ?? ''}`}
+      title={url.href}
+      onClick={(event) => {
+        event.preventDefault();
+        setApproved(src);
+      }}
+    >
+      {className === 'resume-avatar' ? '加载外部头像' : '加载外部图片'}
+      <small>{url.host}</small>
+    </button>
+  );
+}
+
+const markdownOptions = {
+  remarkPlugins: [remarkGfm, remarkColumnLists],
+  urlTransform: (url: string, key: string) =>
+    key === 'src' && isEmbeddedImage(url) ? url : defaultUrlTransform(url),
+};
 
 const markdownComponents: Components = {
   a: externalLinkComponent,
+  img: ResumeImage,
   p: ({ children }) => <p>{renderMarkdownSeparators(children)}</p>,
 };
 
-// 嵌入式 MD 渲染:把 h1-h4 降级为加粗段落,防止破坏外层简历的标题层级
+// 表单内的 Markdown 标题只加粗，保留简历自身的标题层级。
+function InlineHeading({ children }: { children?: React.ReactNode }) {
+  return <p><strong>{children}</strong></p>;
+}
+
 const inlineMdComponents: Components = {
   a: externalLinkComponent,
-  h1: ({ children }) => (
-    <p>
-      <strong>{children}</strong>
-    </p>
-  ),
-  h2: ({ children }) => (
-    <p>
-      <strong>{children}</strong>
-    </p>
-  ),
-  h3: ({ children }) => (
-    <p>
-      <strong>{children}</strong>
-    </p>
-  ),
-  h4: ({ children }) => (
-    <p>
-      <strong>{children}</strong>
-    </p>
-  ),
+  img: ResumeImage,
+  h1: InlineHeading,
+  h2: InlineHeading,
+  h3: InlineHeading,
+  h4: InlineHeading,
 };
 
-export function Preview({ mode, mdContent, schema }: PreviewProps) {
+export function Preview({ resume }: { resume: Resume }) {
   const paneRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const paperRef = useRef<HTMLDivElement>(null);
-  const markdown = splitMarkdownAvatar(mdContent);
 
   useLayoutEffect(() => {
     const pane = paneRef.current!;
@@ -74,6 +88,7 @@ export function Preview({ mode, mdContent, schema }: PreviewProps) {
     const observer = new ResizeObserver((entries) => {
       const paneEntry = entries.find((entry) => entry.target === pane);
       if (paneEntry) availableWidth = paneEntry.contentRect.width;
+      if (!availableWidth || !paper.offsetWidth) return;
       const scale = Math.min(1, availableWidth / paper.offsetWidth);
       frame.style.width = `${paper.offsetWidth * scale}px`;
       frame.style.height = `${paper.offsetHeight * scale}px`;
@@ -89,14 +104,10 @@ export function Preview({ mode, mdContent, schema }: PreviewProps) {
     <div className="preview-pane" ref={paneRef}>
       <div className="preview-frame" ref={frameRef}>
         <div className="preview-paper" ref={paperRef}>
-          {mode === 'markdown' ? (
-            <ResumeArticle avatarSrc={markdown.avatarSrc}>
-              <ReactMarkdown remarkPlugins={markdownRemarkPlugins} components={markdownComponents}>
-                {markdown.body}
-              </ReactMarkdown>
-            </ResumeArticle>
+          {typeof resume === 'string' ? (
+            <MarkdownPreview content={resume} />
           ) : (
-            <SchemaPreview schema={schema} />
+            <SchemaPreview schema={resume} />
           )}
         </div>
       </div>
@@ -104,10 +115,21 @@ export function Preview({ mode, mdContent, schema }: PreviewProps) {
   );
 }
 
+function MarkdownPreview({ content }: { content: string }) {
+  const { avatarSrc, body } = splitMarkdownAvatar(content);
+  return (
+    <ResumeArticle avatarSrc={avatarSrc}>
+      <ReactMarkdown {...markdownOptions} components={markdownComponents}>
+        {body}
+      </ReactMarkdown>
+    </ResumeArticle>
+  );
+}
+
 function SchemaPreview({ schema }: { schema: ResumeSchema }) {
   const { profile, sections } = schema;
   const headerRows = profile.headerRows
-    .map((row) => row.map((id) => renderHeaderItem(profile, id)).filter(isPresent))
+    .map((row) => row.map((id) => renderHeaderItem(profile, id)).filter(Boolean))
     .filter((row) => row.length > 0);
 
   return (
@@ -125,7 +147,7 @@ function SchemaPreview({ schema }: { schema: ResumeSchema }) {
       )}
       {profile.summary.trim() && (
         <blockquote>
-          <ReactMarkdown remarkPlugins={markdownRemarkPlugins} components={inlineMdComponents}>
+          <ReactMarkdown {...markdownOptions} components={inlineMdComponents}>
             {profile.summary}
           </ReactMarkdown>
         </blockquote>
@@ -146,10 +168,7 @@ function SchemaPreview({ schema }: { schema: ResumeSchema }) {
                     )}
                   </h3>
                   {item.description && (
-                    <ReactMarkdown
-                      remarkPlugins={markdownRemarkPlugins}
-                      components={inlineMdComponents}
-                    >
+                    <ReactMarkdown {...markdownOptions} components={inlineMdComponents}>
                       {item.description}
                     </ReactMarkdown>
                   )}
@@ -162,10 +181,7 @@ function SchemaPreview({ schema }: { schema: ResumeSchema }) {
           <React.Fragment key={section.id}>
             {section.title && <h2>{section.title}</h2>}
             {section.body && (
-              <ReactMarkdown
-                remarkPlugins={markdownRemarkPlugins}
-                components={inlineMdComponents}
-              >
+              <ReactMarkdown {...markdownOptions} components={inlineMdComponents}>
                 {section.body}
               </ReactMarkdown>
             )}
@@ -188,7 +204,7 @@ function ResumeArticle({
   return (
     <article className={`resume${avatarSrc ? ' has-avatar' : ''}`}>
       {avatarSrc && (
-        <img
+        <ResumeImage
           className="resume-avatar"
           src={avatarSrc}
           alt={avatarAlt ? `${avatarAlt}头像` : '头像'}
@@ -201,14 +217,16 @@ function ResumeArticle({
 
 function renderHeaderItem(profile: Profile, id: string): React.ReactNode | null {
   const item = profile.headerItems.find((entry) => entry.id === id);
-  if (!item?.value.trim()) return null;
+  const content = item?.value.trim();
+  if (!item || !content) return null;
 
-  const content = getHeaderDisplayValue(item);
+  const label = item.showLabel ? item.label.trim() : '';
+  const prefix = label ? `${label}：` : '';
 
   if (item.kind === 'link' && item.href?.trim()) {
     return (
       <>
-        {item.showLabel && item.label.trim() && `${item.label.trim()}：`}
+        {prefix}
         <a href={item.href} target="_blank" rel="noreferrer">
           {content}
         </a>
@@ -216,11 +234,7 @@ function renderHeaderItem(profile: Profile, id: string): React.ReactNode | null 
     );
   }
 
-  return `${item.showLabel && item.label.trim() ? `${item.label.trim()}：` : ''}${content}`;
-}
-
-function getHeaderDisplayValue(item: HeaderItem) {
-  return item.value.trim();
+  return prefix + content;
 }
 
 function renderHeaderLine(parts: React.ReactNode[], keyPrefix: string) {
@@ -291,8 +305,4 @@ function addClassName(node: MarkdownNode, className: string) {
   }
 
   hProperties.className = classNames.join(' ');
-}
-
-function isPresent<T>(value: T | null): value is T {
-  return value !== null;
 }

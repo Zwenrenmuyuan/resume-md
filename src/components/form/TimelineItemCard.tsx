@@ -1,14 +1,5 @@
 import type { TimelineItem } from '../../types/schema';
 import { useDialog } from '../Dialog';
-import { FormButton } from './FormButton';
-import {
-  FormCard,
-  FormCardActions,
-  FormCardBody,
-  FormCardHeader,
-} from './FormCard';
-import { TextInput } from './FormControls';
-import { FormField } from './FormField';
 import { MarkdownField } from './MarkdownField';
 import { MoveButtons } from './MoveButtons';
 
@@ -17,8 +8,7 @@ interface TimelineItemCardProps {
   index: number;
   total: number;
   onChange: (next: TimelineItem) => void;
-  onMoveUp: () => void;
-  onMoveDown: () => void;
+  onMove: (direction: -1 | 1) => void;
   onRemove: () => void;
 }
 
@@ -27,20 +17,29 @@ export function TimelineItemCard({
   index,
   total,
   onChange,
-  onMoveUp,
-  onMoveDown,
+  onMove,
   onRemove,
 }: TimelineItemCardProps) {
   const { confirm } = useDialog();
 
-  function update<K extends keyof TimelineItem>(key: K, value: TimelineItem[K]) {
-    onChange({ ...item, [key]: value });
+  function field(key: 'title' | 'subtitle' | 'start' | 'end', label: string, placeholder: string) {
+    return (
+      <label className="form-field">
+        <span className="form-field-label">{label}</span>
+        <input
+          className="form-control"
+          value={item[key]}
+          onChange={(e) => onChange({ ...item, [key]: e.target.value })}
+          placeholder={placeholder}
+        />
+      </label>
+    );
   }
 
   async function handleRemove() {
     const ok = await confirm({
       title: '删除条目',
-      message: `确定要删除"${item.title || '未命名条目'}"吗?`,
+      message: `确定要删除「${item.title || '未命名条目'}」吗？`,
       confirmText: '删除',
       danger: true,
     });
@@ -48,69 +47,40 @@ export function TimelineItemCard({
   }
 
   return (
-    <FormCard variant="item">
-      <FormCardHeader variant="item">
+    <div className="item-card">
+      <header className="item-card-header">
         <span className="item-card-handle">条目 {index + 1}</span>
-        <FormCardActions variant="item">
-          <MoveButtons
-            canUp={index > 0}
-            canDown={index < total - 1}
-            onUp={onMoveUp}
-            onDown={onMoveDown}
-          />
-          <FormButton
-            size="icon"
-            variant="danger"
+        <div className="item-card-actions">
+          <MoveButtons index={index} total={total} onMove={onMove} />
+          <button
+            className="btn-icon danger"
             onClick={handleRemove}
             title="删除"
             aria-label="删除条目"
           >
             ✕
-          </FormButton>
-        </FormCardActions>
-      </FormCardHeader>
-      <FormCardBody variant="item">
+          </button>
+        </div>
+      </header>
+      <div className="item-card-body">
         <div className="form-row">
-          <FormField label="标题(公司/学校/项目名)">
-            <TextInput
-              value={item.title}
-              onChange={(e) => update('title', e.target.value)}
-              placeholder="XX 科技"
-            />
-          </FormField>
-          <FormField label="副标题(职位/专业/标签)">
-            <TextInput
-              value={item.subtitle}
-              onChange={(e) => update('subtitle', e.target.value)}
-              placeholder="高级前端工程师"
-            />
-          </FormField>
+          {field('title', '标题（公司/学校/项目名）', 'XX 科技')}
+          {field('subtitle', '副标题（职位/专业/标签）', '高级前端工程师')}
         </div>
         <div className="form-row">
-          <FormField label="开始时间">
-            <TextInput
-              value={item.start}
-              onChange={(e) => update('start', e.target.value)}
-              placeholder="2023-06"
-            />
-          </FormField>
-          <FormField label="结束时间">
-            <TextInput
-              value={item.end}
-              onChange={(e) => update('end', e.target.value)}
-              placeholder="至今"
-            />
-          </FormField>
+          {field('start', '开始时间', '2023-06')}
+          {field('end', '结束时间', '至今')}
         </div>
-        <FormField label="描述(支持 Markdown)" span={2}>
+        <div className="form-field">
+          <span className="form-field-label">描述（支持 Markdown）</span>
           <MarkdownField
             value={item.description}
-            onChange={(v) => update('description', v)}
+            onChange={(description) => onChange({ ...item, description })}
             placeholder="- 主导了 ...&#10;- 落地了 ..."
             minHeight={90}
           />
-        </FormField>
-      </FormCardBody>
-    </FormCard>
+        </div>
+      </div>
+    </div>
   );
 }
