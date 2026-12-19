@@ -3,6 +3,7 @@ import type { HeaderItem, HeaderItemKind, Profile } from '../../types/schema';
 import { isEmbeddedImage } from '../../utils/avatar';
 import { appendHeaderItem, removeHeaderItem } from '../../utils/headerLayout';
 import { newId } from '../../utils/id';
+import { getHeaderLink } from '../../utils/resume';
 import { MarkdownField } from './MarkdownField';
 
 interface ProfileFormProps {
@@ -20,6 +21,30 @@ export function ProfileForm({ profile, onChange, onAvatar }: ProfileFormProps) {
       ...profile,
       headerItems: headerItems.map((item) => item.id === id ? { ...item, ...patch } : item),
     });
+  }
+
+  function renderLinkField(item: HeaderItem, index: number) {
+    const invalid = !!item.href && !getHeaderLink(item);
+    const hintId = `link-hint-${index}`;
+    return (
+      <>
+        <input
+          className="form-control"
+          type="url"
+          aria-label="链接地址"
+          aria-invalid={invalid}
+          aria-describedby={invalid ? hintId : undefined}
+          value={item.href ?? ''}
+          onChange={(e) => updateHeaderItem(item.id, { href: e.target.value })}
+          placeholder="https://example.com"
+        />
+        {invalid && (
+          <small id={hintId} className="link-error">
+            请填写完整地址，如 https://example.com
+          </small>
+        )}
+      </>
+    );
   }
 
   function addHeaderItem() {
@@ -92,7 +117,7 @@ export function ProfileForm({ profile, onChange, onAvatar }: ProfileFormProps) {
           </div>
           <div className="header-item-list">
             {headerItems.length === 0 && <p className="form-empty">暂无头部信息</p>}
-            {headerItems.map((item) => (
+            {headerItems.map((item, index) => (
               <div key={item.id} className="header-item-card">
                 <div className="header-item-main">
                   <input
@@ -130,16 +155,7 @@ export function ProfileForm({ profile, onChange, onAvatar }: ProfileFormProps) {
                     ✕
                   </button>
                 </div>
-                {item.kind === 'link' && (
-                  <input
-                    className="form-control"
-                    type="url"
-                    aria-label="链接地址"
-                    value={item.href ?? ''}
-                    onChange={(e) => updateHeaderItem(item.id, { href: e.target.value })}
-                    placeholder="https://..."
-                  />
-                )}
+                {item.kind === 'link' && renderLinkField(item, index)}
                 <label className="header-item-option">
                   <input
                     type="checkbox"

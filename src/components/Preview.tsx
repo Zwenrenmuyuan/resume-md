@@ -3,6 +3,7 @@ import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markd
 import remarkGfm from 'remark-gfm';
 import type { Profile, Resume, ResumeSchema } from '../types/schema';
 import { isEmbeddedImage, splitMarkdownAvatar } from '../utils/avatar';
+import { getHeaderLink } from '../utils/resume';
 
 interface MarkdownNode {
   type?: string;
@@ -223,11 +224,12 @@ function renderHeaderItem(profile: Profile, id: string): React.ReactNode | null 
   const label = item.showLabel ? item.label.trim() : '';
   const prefix = label ? `${label}：` : '';
 
-  if (item.kind === 'link' && item.href?.trim()) {
+  const href = getHeaderLink(item);
+  if (href) {
     return (
       <>
         {prefix}
-        <a href={item.href} target="_blank" rel="noreferrer">
+        <a href={href} target="_blank" rel="noreferrer">
           {content}
         </a>
       </>

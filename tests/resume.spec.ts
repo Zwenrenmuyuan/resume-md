@@ -105,6 +105,56 @@ test('两种模式独立导入、保存和下载，拒绝格式错误的表单',
   expect(await download(page, '下载 .md')).toBe(markdown);
 });
 
+test('查看说明保留 Markdown 撤销记录，导入另一份简历后清空', async ({ page }) => {
+  await importFile(page, 'first.md', '# 林安');
+  await button(page, '导入').click();
+  const editor = page.locator('.cm-content');
+  await expect(editor).toHaveText('# 林安');
+  await editor.press('End');
+  await page.keyboard.insertText('然');
+  await expect(page.locator('.resume h1')).toHaveText('林安然');
+  await page.getByRole('tab', { name: '说明' }).click();
+  await expect(editor).toBeHidden();
+  await page.getByRole('tab', { name: '编辑', exact: true }).click();
+  await editor.press('ControlOrMeta+z');
+  await expect(page.locator('.resume h1')).toHaveText('林安');
+
+  await importFile(page, 'second.md', '# 陈雨');
+  await button(page, '导入').click();
+  await expect(editor).toHaveText('# 陈雨');
+  await editor.press('ControlOrMeta+z');
+  expect(await download(page, '下载 .md')).toBe('# 陈雨');
+});
+
+test('导入、重置和载入其他标签页的表单后，撤销不能找回上一份简历的字段', async ({ page, context }) => {
+  await page.getByRole('tab', { name: '表单' }).click();
+  const schema = buildDefaultSchema();
+  schema.profile.summary = '导入的简介';
+  await importFile(page, 'resume.json', JSON.stringify(schema));
+  await button(page, '导入').click();
+  const summary = page.locator('.md-field .cm-content').first();
+  await expect(summary).toHaveText(schema.profile.summary);
+  await summary.press('ControlOrMeta+z');
+  expect(JSON.parse(await download(page, '下载 .json'))).toEqual(schema);
+
+  await button(page, '重置').click();
+  await page.getByRole('dialog').getByRole('button', { name: '重置' }).click();
+  await expect(summary).toHaveText(buildDefaultSchema().profile.summary);
+  await summary.press('ControlOrMeta+z');
+  await page.reload();
+  await expect(summary).toHaveText(buildDefaultSchema().profile.summary);
+
+  const other = await context.newPage();
+  await other.goto('./');
+  await importFile(other, 'resume.json', JSON.stringify(schema));
+  await button(other, '导入').click();
+  await button(page, '载入本地版本').click();
+  await page.getByRole('dialog').getByRole('button', { name: '载入本地版本' }).click();
+  await expect(summary).toHaveText(schema.profile.summary);
+  await summary.press('ControlOrMeta+z');
+  expect(JSON.parse(await download(page, '下载 .json'))).toEqual(schema);
+});
+
 test.describe('本地表单无法读取', () => {
   const raw = '  {"profile":{"name":"未完成的简历"\n';
   const backup = buildDefaultSchema();
@@ -232,6 +282,28 @@ test('排版设置异常不阻塞编辑，只有无效选项恢复默认', async
   await page.reload();
   await expect(page.locator('.resume')).toHaveCSS('font-size', '14.5px');
   expect(await download(page, '下载 .md')).toBe('# 独立的简历');
+});
+
+test('表单链接缺少协议时提示并保留原文，预览和打印只显示文字', async ({ page }) => {
+  await page.getByRole('tab', { name: '表单' }).click();
+  const address = page.getByLabel('链接地址');
+  const link = page.getByRole('link', { name: 'github.com/username' });
+  await address.fill('github.com/ming');
+  await page.reload();
+  await expect(address).toHaveValue('github.com/ming');
+  await expect(address).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByText(/请填写完整.*地址/)).toBeVisible();
+  await expect(page.locator('.resume')).toContainText('github.com/username');
+  await expect(link).toHaveCount(0);
+  await page.emulateMedia({ media: 'print' });
+  await expect(link).toHaveCount(0);
+  await page.emulateMedia({ media: 'screen' });
+  await address.fill('https://invalid host');
+  await expect(link).toHaveCount(0);
+  for (const value of ['https://github.com/ming', 'http://example.com', 'mailto:ming@example.com', 'tel:12345']) {
+    await address.fill(value);
+    await expect(link).toHaveAttribute('href', value);
+  }
 });
 
 test('链接改为文本后，预览、本地保存和下载均不再包含旧地址', async ({ page }) => {

@@ -1,5 +1,12 @@
-import type { ResumeSchema } from '../types/schema';
+import type { HeaderItem, ResumeSchema } from '../types/schema';
 import { MAX_HEADER_ROWS } from './headerLayout';
+
+// 保留用户输入的原文，只有完整地址才能成为预览和 PDF 中的链接。
+export function getHeaderLink(item: HeaderItem) {
+  const href = item.href?.trim();
+  if (item.kind !== 'link' || !href) return;
+  if (/^(?:https?:\/\/|mailto:|tel:)\S+$/i.test(href) && URL.canParse(href)) return href;
+}
 
 export function parseResumeSchema(raw: string): ResumeSchema {
   const value: unknown = JSON.parse(raw);

@@ -96,21 +96,19 @@ export function Editor({ value, onChange }: EditorProps) {
           </button>
         </div>
       </div>
-      {activePanel === 'editor' ? (
-        <CodeMirror
-          ref={editor}
-          className="markdown-codemirror"
-          value={value}
-          onChange={onChange}
-          placeholder={MARKDOWN_PLACEHOLDER}
-          extensions={extensions}
-          basicSetup={basicSetup}
-          height="100%"
-          style={{ height: '100%' }}
-        />
-      ) : (
-        <MarkdownGuide />
-      )}
+      <CodeMirror
+        ref={editor}
+        hidden={activePanel === 'guide'}
+        className="markdown-codemirror"
+        value={value}
+        onChange={onChange}
+        placeholder={MARKDOWN_PLACEHOLDER}
+        extensions={extensions}
+        basicSetup={basicSetup}
+        height="100%"
+        style={{ height: '100%' }}
+      />
+      {activePanel === 'guide' && <MarkdownGuide />}
     </div>
   );
 }

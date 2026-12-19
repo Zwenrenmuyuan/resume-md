@@ -98,17 +98,25 @@ export default function App() {
   const [mode, setMode] = useState<Mode>(() =>
     readPreference(MODE_KEY) === 'form' ? 'form' : 'markdown'
   );
+  const [editorKeys, setEditorKeys] = useState({ markdown: 0, form: 0 });
   const [previewOnly, setPreviewOnly] = useState(false);
   const [accent, setAccent] = useState(() => readPreference(ACCENT_KEY) || '#2563eb');
   const formBlocked = mode === 'form' && form.invalid;
   const resume = mode === 'form' ? form.value : markdown.value;
 
+  // 整份替换时取消旧头像上传，重建对应的编辑器以清空撤销历史。
+  function resetEditor(target: Mode) {
+    const avatar = target === 'markdown' ? mdAvatar : formAvatar;
+    avatar.cancel();
+    setEditorKeys((keys) => ({ ...keys, [target]: keys[target] + 1 }));
+  }
+
   function replaceResume(next: Resume) {
     if (typeof next === 'string') {
-      mdAvatar.cancel();
+      resetEditor('markdown');
       markdown.update(next);
     } else {
-      formAvatar.cancel();
+      resetEditor('form');
       if (!form.invalid) {
         form.update(next);
         return;
@@ -146,7 +154,7 @@ export default function App() {
   useEffect(() => applySettingsToCss(settings), [settings]);
 
   const formNotice = (
-    <StorageNotice draft={form} onRecover={formAvatar.cancel}>
+    <StorageNotice draft={form} onRecover={() => resetEditor('form')}>
       <ResumeImport mode="recovery" onImport={replaceResume} />
     </StorageNotice>
   );
@@ -183,7 +191,7 @@ export default function App() {
       </Toolbar>
       <div className="workspace-notice">
         <span>Markdown 与表单分别保存，内容不会互相同步。</span>
-        <StorageNotice draft={markdown} onRecover={mdAvatar.cancel} />
+        <StorageNotice draft={markdown} onRecover={() => resetEditor('markdown')} />
         {!form.invalid && formNotice}
       </div>
       <main className={`workspace${previewOnly ? ' show-preview' : ''}`}>
@@ -191,9 +199,10 @@ export default function App() {
           <PanelGroup direction="horizontal">
             <Panel defaultSize={50} minSize={20} className="panel-editor">
               {mode === 'markdown' ? (
-                <Editor value={markdown.value} onChange={markdown.update} />
+                <Editor key={editorKeys.markdown} value={markdown.value} onChange={markdown.update} />
               ) : (
                 <FormEditor
+                  key={editorKeys.form}
                   schema={form.value}
                   onChange={form.update}
                   onAvatar={formAvatar.upload}

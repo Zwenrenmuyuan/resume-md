@@ -988,6 +988,11 @@ body {
   align-items: center;
 }
 
+.link-error {
+  color: #b91c1c;
+  font-size: 12px;
+}
+
 .header-item-option {
   display: inline-flex;
   align-items: center;
