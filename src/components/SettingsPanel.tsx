@@ -10,6 +10,7 @@ import {
   MAX_HEADER_ROWS,
   moveHeaderItem,
   type HeaderMoveDirection,
+  type HeaderPosition,
 } from '../utils/headerLayout';
 
 interface SettingsPanelProps {
@@ -93,8 +94,8 @@ function HeaderLayoutEditor({
     onChange({ ...profile, headerRows });
   }
 
-  function moveItem(id: string, direction: HeaderMoveDirection) {
-    updateRows(moveHeaderItem(profile.headerRows, id, direction));
+  function moveItem(position: HeaderPosition, direction: HeaderMoveDirection) {
+    updateRows(moveHeaderItem(profile.headerRows, position, direction));
   }
 
   function resetLayout() {
@@ -123,10 +124,10 @@ function HeaderLayoutEditor({
               <span className="header-layout-empty">空</span>
             ) : (
               <div className="header-layout-items">
-                {row.map((id) => (
+                {row.map((id, itemIndex) => (
                   <HeaderLayoutItem
                     key={id}
-                    itemId={id}
+                    position={{ rowIndex, itemIndex }}
                     label={getHeaderItemLabel(profile.headerItems, id)}
                     rows={profile.headerRows}
                     onMove={moveItem}
@@ -142,15 +143,15 @@ function HeaderLayoutEditor({
 }
 
 function HeaderLayoutItem({
-  itemId,
+  position,
   label,
   rows,
   onMove,
 }: {
-  itemId: string;
+  position: HeaderPosition;
   label: string;
   rows: string[][];
-  onMove: (id: string, direction: HeaderMoveDirection) => void;
+  onMove: (position: HeaderPosition, direction: HeaderMoveDirection) => void;
 }) {
   return (
     <div className="header-layout-item">
@@ -162,8 +163,8 @@ function HeaderLayoutItem({
           <button
             key={direction}
             className="btn-icon"
-            disabled={!canMoveHeaderItem(rows, itemId, direction)}
-            onClick={() => onMove(itemId, direction)}
+            disabled={!canMoveHeaderItem(rows, position, direction)}
+            onClick={() => onMove(position, direction)}
             title={`${action} ${label}`}
             aria-label={`${action} ${label}`}
           >

@@ -32,7 +32,6 @@ export function SectionCard({
       message: `确定要删除「${section.title || '未命名区块'}」吗？` +
         (timeline ? '区块内的所有条目都会一并删除。' : ''),
       confirmText: '删除',
-      danger: true,
     });
     if (ok) onRemove();
   }

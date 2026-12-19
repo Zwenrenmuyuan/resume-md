@@ -105,6 +105,24 @@ test('两种模式独立导入、保存和下载，拒绝格式错误的表单',
   expect(await download(page, '下载 .md')).toBe(markdown);
 });
 
+test('Markdown 只美化联系方式的间隔号，只有标记的列表横排', async ({ page }) => {
+  const text = [
+    '# 林安', '上海 · [作品集](https://example.com)', '> 研究 · 设计',
+    '## 项目', '研发 · **交付**', '- 普通列表', '<!-- resume:columns -->', '1. 甲\n2. 乙',
+  ].join('\n\n');
+  await importFile(page, 'resume.md', text);
+  await button(page, '导入').click();
+  const resume = page.locator('.resume');
+  await expect(resume.locator('h1 + p .resume-header-separator')).toHaveCount(1);
+  await expect(resume.locator('blockquote')).toHaveText('研究 · 设计');
+  await expect(resume.locator('h2 + p')).toHaveText('研发 · 交付');
+  await expect(resume.locator('ul')).toHaveCSS('display', 'block');
+  await expect(resume.locator('ol')).toHaveCSS('display', 'grid');
+  await page.emulateMedia({ media: 'print' });
+  await expect(resume.locator('.resume-header-separator')).toHaveCount(1);
+  await expect(resume.locator('ol')).toHaveCSS('display', 'grid');
+});
+
 test('查看说明保留 Markdown 撤销记录，导入另一份简历后清空', async ({ page }) => {
   await importFile(page, 'first.md', '# 林安');
   await button(page, '导入').click();
@@ -282,6 +300,38 @@ test('排版设置异常不阻塞编辑，只有无效选项恢复默认', async
   await page.reload();
   await expect(page.locator('.resume')).toHaveCSS('font-size', '14.5px');
   expect(await download(page, '下载 .md')).toBe('# 独立的简历');
+});
+
+test('编辑表单 Markdown 时保留刚改过的姓名、条目标题和顺序', async ({ page }) => {
+  await page.getByRole('tab', { name: '表单' }).click();
+  await page.getByLabel('姓名', { exact: true }).fill('林安');
+  const summary = page.locator('.md-field .cm-content').first();
+  await summary.press('Home');
+  await page.keyboard.insertText('简介更新');
+  const items = page.locator('.section-card').nth(1).locator('.item-card');
+  await items.first().getByLabel('标题（公司/学校/项目名）').fill('新公司');
+  await items.first().getByRole('button', { name: '下移' }).click();
+  await items.last().locator('.cm-content').press('Home');
+  await page.keyboard.insertText('经历更新');
+  await page.reload();
+  const saved = JSON.parse(await download(page, '下载 .json'));
+  expect(saved.profile.name).toBe('林安');
+  expect(saved.profile.summary).toContain('简介更新');
+  expect(saved.sections[1].items[1].title).toBe('新公司');
+  expect(saved.sections[1].items[1].description).toContain('经历更新');
+});
+
+test('头部信息可换行和排序，移空一行后保留全部信息', async ({ page }) => {
+  await page.getByRole('tab', { name: '表单' }).click();
+  await button(page, '设置').click();
+  await button(page, '移到下一行 GitHub').click();
+  await expect(button(page, '移到下一行 GitHub')).toBeDisabled();
+  await button(page, '前移 电话').click();
+  await button(page, '移到上一行 地点').click();
+  await page.reload();
+  const { headerItems, headerRows } = JSON.parse(await download(page, '下载 .json')).profile;
+  const [email, phone, github, city] = headerItems;
+  expect(headerRows).toEqual([[phone.id, email.id, city.id], [github.id]]);
 });
 
 test('表单链接缺少协议时提示并保留原文，预览和打印只显示文字', async ({ page }) => {

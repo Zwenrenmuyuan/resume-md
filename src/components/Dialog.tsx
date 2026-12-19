@@ -9,11 +9,9 @@ import {
 } from 'react';
 
 interface DialogOptions {
-  title?: string;
+  title: string;
   message: ReactNode;
   confirmText?: string;
-  cancelText?: string;
-  danger?: boolean;
   variant?: 'default' | 'announcement';
 }
 
@@ -25,13 +23,14 @@ interface InternalState {
 
 interface DialogApi {
   confirm: (options: DialogOptions) => Promise<boolean>;
-  alert: (options: Omit<DialogOptions, 'cancelText' | 'danger'>) => Promise<void>;
+  alert: (options: DialogOptions) => Promise<void>;
 }
 
 const DialogContext = createContext<DialogApi | null>(null);
 
 export function DialogProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<InternalState | null>(null);
+  const confirming = state?.kind === 'confirm';
   const dialogRef = useRef<HTMLDialogElement>(null);
   const initialFocus = useRef<HTMLButtonElement>(null);
 
@@ -46,7 +45,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const alert = useCallback((options: Omit<DialogOptions, 'cancelText' | 'danger'>) => {
+  const alert = useCallback((options: DialogOptions) => {
     return new Promise<void>((resolve) => {
       setState({
         options,
@@ -82,32 +81,30 @@ export function DialogProvider({ children }: { children: ReactNode }) {
               state.options.variant === 'announcement' ? ' dialog-card-announcement' : ''
             }`}
           >
-            {state.options.title && <h3 className="dialog-title">{state.options.title}</h3>}
+            <h3 className="dialog-title">{state.options.title}</h3>
             {typeof state.options.message === 'string' ? (
               <p className="dialog-message">{state.options.message}</p>
             ) : (
               <div className="dialog-message">{state.options.message}</div>
             )}
             <div className="dialog-actions">
-              {state.kind === 'confirm' && (
+              {confirming && (
                 <button
                   type="button"
                   className="dialog-btn dialog-btn-secondary"
                   onClick={() => close(false)}
-                  ref={state.options.danger ? initialFocus : null}
+                  ref={initialFocus}
                 >
-                  {state.options.cancelText ?? '取消'}
+                  取消
                 </button>
               )}
               <button
                 type="button"
-                className={`dialog-btn ${
-                  state.options.danger ? 'dialog-btn-danger' : 'dialog-btn-primary'
-                }`}
+                className={`dialog-btn ${confirming ? 'dialog-btn-danger' : 'dialog-btn-primary'}`}
                 onClick={() => close(true)}
-                ref={state.options.danger ? null : initialFocus}
+                ref={confirming ? null : initialFocus}
               >
-                {state.options.confirmText ?? (state.kind === 'alert' ? '知道了' : '确定')}
+                {state.options.confirmText ?? (confirming ? '确定' : '知道了')}
               </button>
             </div>
           </div>

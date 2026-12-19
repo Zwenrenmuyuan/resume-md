@@ -57,7 +57,6 @@ export function Toolbar({
       title: '重置为默认模板',
       message: '当前内容会被默认模板覆盖，此操作无法撤销。',
       confirmText: '重置',
-      danger: true,
     });
     if (ok) onReplace(isForm ? buildDefaultSchema() : defaultTemplate);
   }

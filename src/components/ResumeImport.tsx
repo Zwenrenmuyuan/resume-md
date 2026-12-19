@@ -39,7 +39,6 @@ export function ResumeImport({ mode, onImport }: ResumeImportProps) {
         ? `导入「${file.name}」将替换无法读取的表单原文。请先下载需要保留的原始数据。`
         : `导入「${file.name}」将替换当前${isForm ? '表单' : ' Markdown '}内容。是否继续？`,
       confirmText: '导入',
-      danger: true,
     });
     if (ok) onImport(next);
   }

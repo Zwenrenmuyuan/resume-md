@@ -24,7 +24,6 @@ export function StorageNotice<T extends Resume>({ draft, onRecover, children }: 
         ? '将永久删除无法读取的表单原文并恢复默认模板。请先下载需要保留的原始数据。'
         : '将用最新的本地数据替换本页内容。未保存的修改会丢失，请先下载备份。',
       confirmText: action,
-      danger: true,
     });
     if (!ok) return;
     try {

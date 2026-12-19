@@ -1,25 +1,10 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import type { Parents, PhrasingContent, Root } from 'mdast';
 import type { Profile, Resume, ResumeSchema } from '../types/schema';
 import { isEmbeddedImage, splitMarkdownAvatar } from '../utils/avatar';
 import { getHeaderLink } from '../utils/resume';
-
-interface MarkdownNode {
-  type?: string;
-  value?: unknown;
-  children?: MarkdownNode[];
-  data?: {
-    hProperties?: Record<string, unknown>;
-    [key: string]: unknown;
-  };
-}
-
-const externalLinkComponent: Components['a'] = ({ href, title, children }) => (
-  <a href={href} title={title} target="_blank" rel="noreferrer">
-    {children}
-  </a>
-);
 
 function ResumeImage({ src, alt, title, className }: React.ImgHTMLAttributes<HTMLImageElement>) {
   const [approved, setApproved] = useState('');
@@ -57,9 +42,12 @@ const markdownOptions = {
 };
 
 const markdownComponents: Components = {
-  a: externalLinkComponent,
+  a: ({ href, title, children }) => (
+    <a href={href} title={title} target="_blank" rel="noreferrer">
+      {children}
+    </a>
+  ),
   img: ResumeImage,
-  p: ({ children }) => <p>{renderMarkdownSeparators(children)}</p>,
 };
 
 // 表单内的 Markdown 标题只加粗，保留简历自身的标题层级。
@@ -68,8 +56,7 @@ function InlineHeading({ children }: { children?: React.ReactNode }) {
 }
 
 const inlineMdComponents: Components = {
-  a: externalLinkComponent,
-  img: ResumeImage,
+  ...markdownComponents,
   h1: InlineHeading,
   h2: InlineHeading,
   h3: InlineHeading,
@@ -120,7 +107,11 @@ function MarkdownPreview({ content }: { content: string }) {
   const { avatarSrc, body } = splitMarkdownAvatar(content);
   return (
     <ResumeArticle avatarSrc={avatarSrc}>
-      <ReactMarkdown {...markdownOptions} components={markdownComponents}>
+      <ReactMarkdown
+        {...markdownOptions}
+        remarkPlugins={[...markdownOptions.remarkPlugins, remarkContactSeparators]}
+        components={markdownComponents}
+      >
         {body}
       </ReactMarkdown>
     </ResumeArticle>
@@ -248,63 +239,40 @@ function renderHeaderLine(parts: React.ReactNode[], keyPrefix: string) {
   ));
 }
 
-function renderMarkdownSeparators(children: React.ReactNode) {
-  return React.Children.map(children, (child, childIndex) => {
-    if (typeof child !== 'string') return child;
+// 只有文首姓名后的第一段是联系方式。链接、换行和正文沿用 Markdown 原有结构。
+function remarkContactSeparators() {
+  return (tree: Root) => {
+    const [title, contacts] = tree.children;
+    if (title?.type !== 'heading' || title.depth !== 1 || contacts?.type !== 'paragraph') return;
 
-    return child.split(' · ').map((part, partIndex) => (
-      <React.Fragment key={`${childIndex}-${partIndex}`}>
-        {partIndex > 0 && <span className="resume-header-separator">·</span>}
-        {part}
-      </React.Fragment>
-    ));
-  });
-}
-
-function remarkColumnLists() {
-  return (tree: MarkdownNode) => {
-    markColumnLists(tree);
+    const separator = { hName: 'span', hProperties: { className: 'resume-header-separator' } };
+    contacts.children = contacts.children.flatMap((child): PhrasingContent[] => {
+      if (child.type !== 'text') return [child];
+      return child.value.split(/( · )/).map((part) =>
+        part === ' · ' ? { type: 'text', value: '·', data: separator } : { type: 'text', value: part }
+      );
+    });
   };
 }
 
-function markColumnLists(parent: MarkdownNode) {
-  const children = parent.children;
-  if (!children) return;
+function remarkColumnLists() {
+  return markColumnLists;
+}
 
+function markColumnLists({ children }: Parents) {
   for (let index = 0; index < children.length; index += 1) {
     const child = children[index];
 
-    if (child.type === 'html' && isColumnListMarker(child.value)) {
+    if (child.type === 'html' && /^\s*<!--\s*resume:columns\s*-->\s*$/.test(child.value)) {
       const next = children[index + 1];
       if (next?.type === 'list') {
-        addClassName(next, 'resume-list-columns');
+        next.data = { hProperties: { className: 'resume-list-columns' } };
       }
       children.splice(index, 1);
       index -= 1;
       continue;
     }
 
-    markColumnLists(child);
+    if ('children' in child) markColumnLists(child);
   }
-}
-
-function isColumnListMarker(value: unknown) {
-  return typeof value === 'string' && /^\s*<!--\s*resume:columns\s*-->\s*$/.test(value);
-}
-
-function addClassName(node: MarkdownNode, className: string) {
-  const data = node.data ?? (node.data = {});
-  const hProperties = data.hProperties ?? (data.hProperties = {});
-  const existingClassName = hProperties.className;
-  const classNames = Array.isArray(existingClassName)
-    ? existingClassName.filter((name): name is string => typeof name === 'string')
-    : typeof existingClassName === 'string'
-      ? existingClassName.split(/\s+/).filter(Boolean)
-      : [];
-
-  if (!classNames.includes(className)) {
-    classNames.push(className);
-  }
-
-  hProperties.className = classNames.join(' ');
 }

@@ -1,3 +1,4 @@
+import { useCallback, useLayoutEffect, useRef } from 'react';
 import CodeMirror from '@uiw/react-codemirror';
 import { markdown } from '@codemirror/lang-markdown';
 import { EditorView } from '@codemirror/view';
@@ -25,11 +26,18 @@ const basicSetup = {
 };
 
 export function MarkdownField({ value, onChange, placeholder, minHeight = 70 }: MarkdownFieldProps) {
+  // CodeMirror 会在回调变化时重新配置编辑器。保持引用稳定，编辑时仍使用最新表单。
+  const latestChange = useRef(onChange);
+  useLayoutEffect(() => {
+    latestChange.current = onChange;
+  }, [onChange]);
+  const handleChange = useCallback((text: string) => latestChange.current(text), []);
+
   return (
     <div className="md-field">
       <CodeMirror
         value={value}
-        onChange={onChange}
+        onChange={handleChange}
         placeholder={placeholder}
         extensions={extensions}
         basicSetup={basicSetup}

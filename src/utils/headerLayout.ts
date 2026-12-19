@@ -4,6 +4,11 @@ export const MAX_HEADER_ROWS = 3;
 
 export type HeaderMoveDirection = 'left' | 'right' | 'up' | 'down';
 
+export interface HeaderPosition {
+  rowIndex: number;
+  itemIndex: number;
+}
+
 export function buildDefaultHeaderRows(items: HeaderItem[]): string[][] {
   const ids = items.map((item) => item.id);
   const primaryIds = ids.slice(0, 2);
@@ -26,14 +31,9 @@ export function removeHeaderItem(rows: string[][], itemId: string): string[][] {
 
 export function canMoveHeaderItem(
   rows: string[][],
-  itemId: string,
+  { rowIndex, itemIndex }: HeaderPosition,
   direction: HeaderMoveDirection
 ): boolean {
-  const position = findHeaderItem(rows, itemId);
-  if (!position) return false;
-
-  const { rowIndex, itemIndex } = position;
-
   switch (direction) {
     case 'left':
       return itemIndex > 0;
@@ -50,52 +50,27 @@ export function canMoveHeaderItem(
 
 export function moveHeaderItem(
   rows: string[][],
-  itemId: string,
+  position: HeaderPosition,
   direction: HeaderMoveDirection
 ): string[][] {
-  if (!canMoveHeaderItem(rows, itemId, direction)) return rows;
-
-  const next = rows.map((row) => [...row]);
-  const position = findHeaderItem(next, itemId);
-  if (!position) return rows;
+  if (!canMoveHeaderItem(rows, position, direction)) return rows;
 
   const { rowIndex, itemIndex } = position;
+  const next = rows.map((row) => [...row]);
+  const row = next[rowIndex];
+  const [item] = row.splice(itemIndex, 1);
 
-  switch (direction) {
-    case 'left':
-      [next[rowIndex][itemIndex - 1], next[rowIndex][itemIndex]] = [
-        next[rowIndex][itemIndex],
-        next[rowIndex][itemIndex - 1],
-      ];
-      return next;
-    case 'right':
-      [next[rowIndex][itemIndex], next[rowIndex][itemIndex + 1]] = [
-        next[rowIndex][itemIndex + 1],
-        next[rowIndex][itemIndex],
-      ];
-      return next;
-    case 'up': {
-      const [item] = next[rowIndex].splice(itemIndex, 1);
-      next[rowIndex - 1].push(item);
-      return compactHeaderRows(next);
-    }
-    case 'down': {
-      const [item] = next[rowIndex].splice(itemIndex, 1);
-      if (!next[rowIndex + 1]) next[rowIndex + 1] = [];
-      next[rowIndex + 1].push(item);
-      return compactHeaderRows(next);
-    }
+  if (direction === 'left' || direction === 'right') {
+    row.splice(itemIndex + (direction === 'left' ? -1 : 1), 0, item);
+    return next;
   }
+
+  const target = rowIndex + (direction === 'up' ? -1 : 1);
+  next[target] ??= [];
+  next[target].push(item);
+  return compactHeaderRows(next);
 }
 
 function compactHeaderRows(rows: string[][]): string[][] {
-  return rows.filter((row) => row.length > 0).slice(0, MAX_HEADER_ROWS);
-}
-
-function findHeaderItem(rows: string[][], itemId: string) {
-  for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
-    const itemIndex = rows[rowIndex].indexOf(itemId);
-    if (itemIndex >= 0) return { rowIndex, itemIndex };
-  }
-  return null;
+  return rows.filter((row) => row.length > 0);
 }

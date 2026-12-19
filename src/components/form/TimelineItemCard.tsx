@@ -41,7 +41,6 @@ export function TimelineItemCard({
       title: '删除条目',
       message: `确定要删除「${item.title || '未命名条目'}」吗？`,
       confirmText: '删除',
-      danger: true,
     });
     if (ok) onRemove();
   }
